@@ -19,6 +19,8 @@ SMALL_BYTES = 200_000  # only count turns in small transcripts; big ones are cle
 # Flags that pick a conversation; dropped from the original argv before appending --resume.
 SESSION_FLAGS_WITH_ARG = {"--resume", "-r", "--session-id"}
 SESSION_FLAGS = {"--continue", "-c", "--fork-session"}
+# Flags not carried into the restored session.
+DROP_FLAGS = {"--verbose"}
 
 
 def sh(*args):
@@ -82,7 +84,7 @@ def launch_args(pid):
         if a in SESSION_FLAGS_WITH_ARG:
             skip = True
             continue
-        if a in SESSION_FLAGS or a.split("=", 1)[0] in SESSION_FLAGS_WITH_ARG:
+        if a in SESSION_FLAGS or a in DROP_FLAGS or a.split("=", 1)[0] in SESSION_FLAGS_WITH_ARG:
             continue
         out.append(a)
     return out

@@ -44,6 +44,9 @@ def load(path):
         data = json.load(f)
     if isinstance(data, list):  # legacy: bare list
         data = {"tabs": data}
+    for t in data.get("tabs", []):  # older snapshots saved --verbose into the command
+        if t.get("kind") == "claude" and t.get("cmd"):
+            t["cmd"] = t["cmd"].replace(" --verbose ", " ")
     return {"saved_at": None, "groups": [], "layouts": [], **data}
 
 
