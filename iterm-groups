@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """
-iterm-groups — read and recreate iTerm2 tab groups and split-pane sizes through the
-iTerm2 Python API.
+iterm-groups — read and recreate iTerm2 tab titles, tab groups and split-pane sizes
+through the iTerm2 Python API.
 
-AppleScript has no tab-group concept and cannot read or size split panes, so save-tabs
-and restore-tabs call this helper for those only; creating windows, tabs and panes stays
+AppleScript has no access to tab titles or tab groups and cannot read or size split
+panes, so save-tabs and restore-tabs call this helper for those only; creating windows, tabs and panes stays
 AppleScript. It runs from the venv install.sh builds
 (needs the `iterm2` package). The caller passes ITERM2_COOKIE / ITERM2_KEY, so this
 process never asks iTerm for them itself (a new TCC client under launchd could hang on an
 unanswerable Automation prompt).
 
 Usage:
-  iterm-groups --dump    # print {"groups": [...], "layouts": [...]} (shapes below)
-  iterm-groups --apply   # read that same shape on stdin: group the tabs owning those ttys,
-                         # then resize each split tab's panes to the saved proportions
+  iterm-groups --dump    # print {"titles": [...], "groups": [...], "layouts": [...]} (shapes below)
+  iterm-groups --apply   # read that same shape on stdin: resize each split tab's panes to
+                         # the saved proportions, then title and group the tabs owning those ttys
 
+  title:  {"title", "ttys": [tty, ...]}, only for tabs the user named (Edit Tab Title)
   group:  {"name", "color", "collapsed", "ttys": [tty, ...]}
   layout: split tree of a tab with 2+ panes, leaves {"tty", "w", "h"} (cells),
           splitters {"vertical": bool, "children": [...]}
@@ -57,7 +58,7 @@ def extent(tree):
 
 async def dump(conn):
     app = await iterm2.async_get_app(conn)
-    groups, layouts = {}, []
+    titles, groups, layouts = [], {}, []
     for tty, (_, t) in (await tty_index(app)).items():
         g = t.tab_group
         if g:
@@ -66,9 +67,13 @@ async def dump(conn):
             e["ttys"].append(tty)
     for w in app.terminal_windows:
         for t in w.tabs:
+            # The format, not the evaluated title: async_set_title takes the format back.
+            title = await t.async_get_variable("titleOverrideFormat")
+            if title:
+                titles.append({"title": title, "ttys": [await s.async_get_variable("tty") for s in t.sessions]})
             if len(t.sessions) > 1:
                 layouts.append(await tree_of(t.root))
-    print(json.dumps({"groups": list(groups.values()), "layouts": layouts}))
+    print(json.dumps({"titles": titles, "groups": list(groups.values()), "layouts": layouts}))
 
 
 async def resize(app, saved):
@@ -112,6 +117,18 @@ async def apply(conn):
         except Exception as e:
             failures += 1
             print(f"  ✗ split pane sizes: {e}")
+    titled = set()  # panes of one split tab each bring its title
+    for e in spec.get("titles", []):
+        try:
+            for t in [idx[tty][1] for tty in e["ttys"] if tty in idx]:
+                if t.tab_id in titled:
+                    continue
+                titled.add(t.tab_id)
+                await t.async_set_title(e["title"])
+                print(f"  ✓ tab title: {e['title']}")
+        except Exception as ex:
+            failures += 1
+            print(f"  ✗ tab title {e['title']}: {ex}")
     for g in spec.get("groups", []):
         hits = [idx[tty] for tty in g["ttys"] if tty in idx]
         if not hits:

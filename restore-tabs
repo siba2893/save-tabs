@@ -7,12 +7,12 @@ session, running its `claude --resume <uuid>` command. It NEVER double-resumes: 
 session already live (two Claude processes on one transcript corrupt each other) is
 skipped with a note.
 
-Windows, tab groups and split panes come back too: the first saved window reuses the
-current iTerm window, every other saved window gets a new one, a split tab is rebuilt
+Windows, tab titles, tab groups and split panes come back too: the first saved window
+reuses the current iTerm window, every other saved window gets a new one, a split tab is rebuilt
 pane by pane (panes that held no Claude session come back as empty shells, so the layout
-holds), and the `iterm-groups` helper recreates each group (name, color, collapsed) and
-resizes the panes to the saved proportions. Files saved before windows/groups/splits were
-recorded restore one tab per session in one window, as before.
+holds), and the `iterm-groups` helper sets each title the user gave a tab, recreates
+each group (name, color, collapsed) and resizes the panes to the saved proportions.
+Files saved before windows/groups/splits were recorded restore one tab per session in one window, as before.
 
 Usage:
   restore-tabs              # open a tab per not-already-live session
@@ -153,20 +153,20 @@ def iterm_cookie():
 
 
 def apply_groups(specs):
-    """Recreate tab groups and pane sizes through the iterm-groups helper. Print what
+    """Restore tab titles, tab groups and pane sizes through the iterm-groups helper. Print what
     happened; never raise."""
     if not os.path.exists(VENV_PY):
-        print("Groups and pane sizes not restored: helper venv missing (run ./install.sh).")
+        print("Tab titles, groups and pane sizes not restored: helper venv missing (run ./install.sh).")
         return
     env = iterm_cookie()
     if not env:
-        print("Groups and pane sizes not restored: iTerm refused a Python API cookie.")
+        print("Tab titles, groups and pane sizes not restored: iTerm refused a Python API cookie.")
         return
     try:
         r = subprocess.run([VENV_PY, GROUPS_HELPER, "--apply"], input=json.dumps(specs),
                            capture_output=True, text=True, timeout=30, env={**os.environ, **env})
     except (OSError, subprocess.TimeoutExpired) as e:
-        print(f"Groups and pane sizes not restored: {type(e).__name__}.")
+        print(f"Tab titles, groups and pane sizes not restored: {type(e).__name__}.")
         return
     if r.stdout.strip():
         print(r.stdout.rstrip())
@@ -287,7 +287,8 @@ def main():
         return t.get("label") or t.get("tab")
 
     def where_of(t, n_panes=1):
-        tag = f"w{t.get('win', 1)}" + (f" · {t['group']}" if t.get("group") else "")
+        tag = (f"w{t.get('win', 1)}" + (f" · {t['group']}" if t.get("group") else "")
+               + (f" · “{t['title']}”" if t.get("title") else ""))
         return f"[{tag}" + (f" · pane {t.get('pane', 1)}/{n_panes}]" if n_panes > 1 else "]")
 
     for key, rows in units.items():
@@ -370,12 +371,13 @@ def main():
     for tty, t in pending:
         if t.get("group"):
             group_ttys.setdefault((t.get("win", 1), t["group"]), []).append(tty)
-    specs = {"groups": [{"name": g["name"], "color": g.get("color", ""),
+    specs = {"titles": [{"title": t["title"], "ttys": [tty]} for tty, t in pending if t.get("title")],
+             "groups": [{"name": g["name"], "color": g.get("color", ""),
                          "collapsed": g.get("collapsed", False),
                          "ttys": group_ttys[(g["win"], g["name"])]}
                         for g in groups if group_ttys.get((g["win"], g["name"]))],
              "layouts": restored_layouts}
-    if specs["groups"] or specs["layouts"]:
+    if any(specs.values()):
         print()
         apply_groups(specs)
     print()

@@ -29,6 +29,7 @@ This repository adapts that work.
 New:
 
 - Restores each tab in its original **window**.
+- Restores the **tab titles** you set (Edit Tab Title).
 - Restores **tab groups** (name and color). Needs iTerm2 3.7+.
 - Restores **split panes** (layout and sizes).
 - Keeps your Claude flags, for example `--dangerously-skip-permissions`.
@@ -70,7 +71,8 @@ Remove: `./install.sh --uninstall`.
 - Saves go to `~/.claude/session-backups/`. Open `RESTORE.md` there to see them.
 - Only tabs with a Claude session come back. Other panes in a split tab come back empty,
   to keep the layout.
-- If tab groups or split panes cannot be saved, the tabs still save and restore.
+- A tab that you did not name gets the name of its Claude session.
+- If tab titles, tab groups or split panes cannot be saved, the tabs still save and restore.
   `RESTORE.md` says why.
 - After you change a script, run `./install.sh` again.
 
@@ -81,7 +83,7 @@ Remove: `./install.sh --uninstall`.
 | `save-tabs` | Saves the tabs. |
 | `restore-tabs` | Reopens the tabs. |
 | `claude-sessions` | Lists the open Claude sessions. |
-| `iterm-groups` | Reads and sets tab groups and pane sizes. |
+| `iterm-groups` | Reads and sets tab titles, tab groups and pane sizes. |
 | `reboot-nudge` | Prints the reminder after a reboot. |
 | `com.siba.save-tabs.plist` | Runs the save every 15 minutes. |
 | `install.sh` | Installs or removes everything. |

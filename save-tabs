@@ -148,10 +148,10 @@ def iterm_cookie():
 
 
 def iterm_groups():
-    """Return ({"groups": [...], "layouts": [...]}, source) from the iterm-groups helper.
-    Groups and split layouts are optional: any failure returns empty lists and
-    "unavailable: <reason>", and the save goes on without them."""
-    none = {"groups": [], "layouts": []}
+    """Return ({"titles": [...], "groups": [...], "layouts": [...]}, source) from the
+    iterm-groups helper. Titles, groups and split layouts are optional: any failure
+    returns empty lists and "unavailable: <reason>", and the save goes on without them."""
+    none = {"titles": [], "groups": [], "layouts": []}
     if not os.path.exists(VENV_PY):
         return none, "unavailable: helper venv missing (run ./install.sh)"
     env = iterm_cookie()
@@ -361,6 +361,7 @@ def build():
         by_tty = resolve(sessions)
         api, groups_source = iterm_groups()
         group_of = {tty: g for g in api["groups"] for tty in g["ttys"]}
+        title_of = {tty: e["title"] for e in api["titles"] for tty in e["ttys"]}
         rows, groups = [], []
         for pos, win, tab, pane, tty, name in tabs:
             s = by_tty.get(tty)
@@ -370,7 +371,8 @@ def build():
             else:
                 row = _claude_row(pos, name, s)
             g = group_of.get(tty)
-            row.update({"win": win, "tab_idx": tab, "pane": pane, "group": g["name"] if g else ""})
+            row.update({"win": win, "tab_idx": tab, "pane": pane, "group": g["name"] if g else "",
+                        "title": title_of.get(tty, "")})
             rows.append(row)
             # A group's window comes from its first AppleScript row, so the two
             # enumerations never have to agree on window identity.
@@ -426,7 +428,7 @@ def _where(r):
 def render_md(rows, order_source="iTerm tab order", groups_source=""):
     now = datetime.now().strftime("%Y-%m-%d %H:%M %Z")
     L = [f"# Restore tabs — saved {now}", "",
-         f"_Order: {order_source}._", f"_Groups and split panes: {groups_source}._" if groups_source else "", "",
+         f"_Order: {order_source}._", f"_Tab titles, groups and split panes: {groups_source}._" if groups_source else "", "",
          "After a reboot, open a new iTerm tab per row (in order) and run its command.",
          "**tmux is dead after a reboot** — the `claude --resume <uuid>` line is the real",
          "restore path; a `tmux attach` note is only useful if you did NOT reboot.", "",
@@ -434,11 +436,11 @@ def render_md(rows, order_source="iTerm tab order", groups_source=""):
          "|---|---|---|---|---|---|"]
     for r in rows:
         if r["kind"] != "claude":
-            L.append(f"| {r['pos']} | {_where(r)} | {r['tab']} | — | — | _{r['note']}_ |")
+            L.append(f"| {r['pos']} | {_where(r)} | {r.get('title') or r['tab']} | — | — | _{r['note']}_ |")
             continue
         note = f" ⚠️ {r['note']}" if r["note"] else ""
         last = f"{r['last_local']} ({r['last_ago']})" if r["last_local"] else "—"
-        L.append(f"| {r['pos']} | {_where(r)} | {r['tab']} | {r.get('label','')} ({r['mb']:.1f}MB){note} | {last} | `{r['cmd']}` |")
+        L.append(f"| {r['pos']} | {_where(r)} | {r.get('title') or r['tab']} | {r.get('label','')} ({r['mb']:.1f}MB){note} | {last} | `{r['cmd']}` |")
     L += ["", "## What each tab was doing (last message)", ""]
     for r in rows:
         if r["kind"] != "claude":
